@@ -23,7 +23,7 @@ export default function DelegationPage({
 
     // Config should be memoized to prevent unnecessary re-renders
     const CONFIG = useMemo(() => ({
-        APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbyAy98t3XAyRP3pFE7XOoDiTDU3Yc9WOIFayRXELW2XnUAzl7yE9bnO94GvZV0wJkH_/exec",
+        APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbyMGhPOhRcWM_uww3bjRapm-h9kAp335oUwcL4O03bS96uO_JAoTYHnLbSzWvRKQ5AD/exec",
         DELEGATION_SHEET: "Delegation"
     }), []);
 

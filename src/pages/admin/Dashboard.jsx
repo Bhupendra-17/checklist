@@ -18,7 +18,7 @@ import {
 } from "recharts"
 
 export default function AdminDashboard() {
-  const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyAy98t3XAyRP3pFE7XOoDiTDU3Yc9WOIFayRXELW2XnUAzl7yE9bnO94GvZV0wJkH_/exec";
+  const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyMGhPOhRcWM_uww3bjRapm-h9kAp335oUwcL4O03bS96uO_JAoTYHnLbSzWvRKQ5AD/exec";
   const [dashboardType, setDashboardType] = useState("checklist")
   const [taskView, setTaskView] = useState("recent")
   const [filterStatus, setFilterStatus] = useState("all")
@@ -241,7 +241,7 @@ export default function AdminDashboard() {
           base64Data: base64Data,
           fileName: `profile_${username}_${Date.now()}.${selectedFile.name.split('.').pop()}`,
           mimeType: selectedFile.type,
-          folderId: '1txwq9Rhrz5G7348qPtpNX0IGPdGlw6J7', // Your specified folder ID
+          folderId: '1uGFcQ326Cb-isakbHwQPsDSEqkx2K9Qy', // Your specified folder ID
           username: username
         })
       });

@@ -11,7 +11,7 @@ const CONFIG = {
   APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycby0-aE9uNuU3yBJ9SAHvAfXycYt5vPyvAtlAauVy-xlH9rc4fPCGSQM6pvsqZ9QvSvbyg/exec",
   
   // Google Drive folder ID for file uploads
-  DRIVE_FOLDER_ID: "1txwq9Rhrz5G7348qPtpNX0IGPdGlw6J7",
+  DRIVE_FOLDER_ID: "1uGFcQ326Cb-isakbHwQPsDSEqkx2K9Qy",
   
   // Sheet name to work with
   SHEET_NAME: "REFRASYNTH",
