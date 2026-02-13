@@ -1,8 +1,10 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { BarChart3, CheckCircle2, Clock, ListTodo, Users, AlertTriangle, Filter, User, Edit3, Upload, X } from 'lucide-react'
+import { BarChart3, CheckCircle2, Clock, ListTodo, Users, AlertTriangle, Filter, User, Edit3, Upload, X, Search, Calendar, ChevronDown } from 'lucide-react'
+import { motion, AnimatePresence } from "framer-motion"
 import AdminLayout from "../../components/layout/AdminLayout.jsx"
+import PageTransition from "../../components/PageTransition.jsx"
 import {
   BarChart,
   Bar,
@@ -315,7 +317,6 @@ export default function AdminDashboard() {
         completedTasks++;
       } else {
         // Task is not completed
-        pendingTasks++; // All incomplete tasks count as pending
 
         if (task.status === 'overdue') {
           overdueTasks++; // Only past dates (excluding today) count as overdue
@@ -710,7 +711,6 @@ export default function AdminDashboard() {
               }
             } else {
               // Task is not completed - apply counting logic for both modes
-              staffData.pendingTasks++;
 
               if (isDateInPast(taskStartDate) && !isDateToday(taskStartDate)) {
                 // Past dates (excluding today) = overdue
@@ -719,8 +719,6 @@ export default function AdminDashboard() {
               }
 
               // All incomplete tasks (including overdue + today) = pending
-              pendingTasks++;
-              statusData.Pending++;
 
               // Update monthly data for pending tasks
               const monthName = (
@@ -754,7 +752,6 @@ export default function AdminDashboard() {
                   }
                 }
               } else {
-                staffData.pendingTasks++;
 
                 if (isDateInPast(taskStartDate) && !isDateToday(taskStartDate)) {
                   // Past dates (excluding today) = overdue
@@ -763,8 +760,6 @@ export default function AdminDashboard() {
                 }
 
                 // All incomplete tasks (including overdue + today) = pending
-                pendingTasks++;
-                statusData.Pending++;
 
                 // Update monthly data for pending tasks
                 const monthName = today.toLocaleString("default", {
@@ -798,6 +793,7 @@ export default function AdminDashboard() {
 
       // Calculate completion rate
       const completionRate = totalTasks > 0 ? ((completedTasks / totalTasks) * 100).toFixed(1) : 0;
+      pendingTasks = totalTasks - completedTasks;
 
       // Convert monthly data to chart format
       const barChartData = Object.entries(monthlyData).map(([name, data]) => ({
@@ -826,13 +822,16 @@ export default function AdminDashboard() {
             ? Math.round((staff.completedTasks / staff.totalTasks) * 100)
             : 0;
 
+        // Calculate pending tasks as total - completed
+        const pendingTasks = staff.totalTasks - staff.completedTasks;
+
         return {
           id: staff.name.replace(/\s+/g, "-").toLowerCase(),
           name: staff.name,
           email: `${staff.name.toLowerCase().replace(/\s+/g, ".")}@example.com`,
           totalTasks: staff.totalTasks,
           completedTasks: staff.completedTasks,
-          pendingTasks: staff.pendingTasks,
+          pendingTasks: pendingTasks,
           progress,
         };
       });
@@ -917,14 +916,6 @@ export default function AdminDashboard() {
             // For CHECKLIST: Show tasks due today (pending only)
             return isDateToday(task.taskStartDate);
           }
-        case "upcoming":
-          if (dashboardType === "delegation") {
-            // For DELEGATION: Show all future tasks (from tomorrow onwards, excluding today)
-            return isDateFuture(task.taskStartDate);
-          } else {
-            // For CHECKLIST: Show tasks due tomorrow only
-            return isDateTomorrow(task.taskStartDate);
-          }
         case "overdue":
           if (dashboardType === "delegation") {
             // For DELEGATION: Show all past date pending tasks (excluding today)
@@ -979,14 +970,47 @@ export default function AdminDashboard() {
   const TasksOverviewChart = () => {
     return (
       <ResponsiveContainer width="100%" height={350}>
-        <BarChart data={departmentData.barChartData}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-          <XAxis dataKey="name" fontSize={12} stroke="#888888" tickLine={false} axisLine={false} />
-          <YAxis fontSize={12} stroke="#888888" tickLine={false} axisLine={false} tickFormatter={(value) => `${value}`} />
-          <Tooltip />
-          <Legend />
-          <Bar dataKey="completed" stackId="a" fill="#22c55e" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="pending" stackId="a" fill="#f87171" radius={[4, 4, 0, 0]} />
+        <BarChart data={departmentData.barChartData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+          <defs>
+            <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="#22c55e" stopOpacity={1} />
+              <stop offset="95%" stopColor="#22c55e" stopOpacity={0.7} />
+            </linearGradient>
+            <linearGradient id="colorPending" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="#facc15" stopOpacity={1} />
+              <stop offset="95%" stopColor="#facc15" stopOpacity={0.7} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" vertical={false} />
+          <XAxis
+            dataKey="name"
+            fontSize={12}
+            stroke="#9ca3af"
+            tickLine={false}
+            axisLine={false}
+            dy={10}
+          />
+          <YAxis
+            fontSize={12}
+            stroke="#9ca3af"
+            tickLine={false}
+            axisLine={false}
+            tickFormatter={(value) => `${value}`}
+            dx={-10}
+          />
+          <Tooltip
+            contentStyle={{
+              backgroundColor: "rgba(255, 255, 255, 0.8)",
+              backdropFilter: "blur(10px)",
+              border: "1px solid rgba(255,255,255,0.3)",
+              borderRadius: "12px",
+              boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)"
+            }}
+            cursor={{ fill: 'rgba(34, 197, 94, 0.1)' }}
+          />
+          <Legend wrapperStyle={{ paddingTop: '20px' }} />
+          <Bar name="Completed" dataKey="completed" fill="url(#colorCompleted)" radius={[6, 6, 0, 0]} barSize={20} />
+          <Bar name="Pending" dataKey="pending" fill="url(#colorPending)" radius={[6, 6, 0, 0]} barSize={20} />
         </BarChart>
       </ResponsiveContainer>
     )
@@ -994,16 +1018,35 @@ export default function AdminDashboard() {
 
   // Tasks Completion Chart Component
   const TasksCompletionChart = () => {
+    const COLORS = ['#22c55e', '#facc15', '#ef4444'];
+
     return (
       <ResponsiveContainer width="100%" height={300}>
         <PieChart>
-          <Pie data={departmentData.pieChartData} cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={2} dataKey="value">
+          <Pie
+            data={departmentData.pieChartData}
+            cx="50%"
+            cy="50%"
+            innerRadius={60}
+            outerRadius={90}
+            paddingAngle={5}
+            dataKey="value"
+            stroke="none"
+          >
             {departmentData.pieChartData.map((entry, index) => (
-              <Cell key={`cell-${index}`} fill={entry.color} />
+              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
             ))}
           </Pie>
-          <Tooltip />
-          <Legend />
+          <Tooltip
+            contentStyle={{
+              backgroundColor: "rgba(255, 255, 255, 0.8)",
+              backdropFilter: "blur(10px)",
+              border: "1px solid rgba(255,255,255,0.3)",
+              borderRadius: "12px",
+              boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)"
+            }}
+          />
+          <Legend verticalAlign="bottom" height={36} wrapperStyle={{ paddingTop: '20px' }} />
         </PieChart>
       </ResponsiveContainer>
     )
@@ -1012,69 +1055,78 @@ export default function AdminDashboard() {
   // Staff Tasks Table Component
   const StaffTasksTable = () => {
     return (
-      <div className="rounded-md border border-gray-200 overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Name
-              </th>
-              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Total Tasks
-              </th>
-              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Completed
-              </th>
-              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Pending
-              </th>
-              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Progress
-              </th>
-              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Status
-              </th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {departmentData.staffMembers.map((staff) => (
-              <tr key={staff.id} className="hover:bg-gray-50">
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div>
-                    <div className="text-sm font-medium text-gray-900">{staff.name}</div>
-                    <div className="text-xs text-gray-500">{staff.email}</div>
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{staff.totalTasks}</td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{staff.completedTasks}</td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{staff.pendingTasks}</td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="flex items-center gap-2">
-                    <div className="w-[100px] bg-gray-200 rounded-full h-2">
-                      <div className="bg-blue-600 h-2 rounded-full" style={{ width: `${staff.progress}%` }}></div>
-                    </div>
-                    <span className="text-xs text-gray-500">{staff.progress}%</span>
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  {staff.progress >= 80 ? (
-                    <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                      Excellent
-                    </span>
-                  ) : staff.progress >= 60 ? (
-                    <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800">
-                      Good
-                    </span>
-                  ) : (
-                    <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">
-                      Needs Improvement
-                    </span>
-                  )}
-                </td>
+      <div className="rounded-xl border border-white/20 bg-white/50 backdrop-blur-sm overflow-hidden shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="min-w-full">
+            <thead className="bg-gray-50/50">
+              <tr>
+                <th scope="col" className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  Name
+                </th>
+                <th scope="col" className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  Total Tasks
+                </th>
+                <th scope="col" className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  Completed
+                </th>
+                <th scope="col" className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  Pending
+                </th>
+                <th scope="col" className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  Progress
+                </th>
+                <th scope="col" className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  Status
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="bg-transparent divide-y divide-gray-100">
+              {departmentData.staffMembers.map((staff) => (
+                <tr key={staff.id} className="hover:bg-purple-50/30 transition-colors duration-150">
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div>
+                      <div className="text-sm font-semibold text-gray-900">{staff.name}</div>
+                      <div className="text-xs text-gray-500">{staff.email}</div>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 font-medium">{staff.totalTasks}</td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-green-600 font-medium">{staff.completedTasks}</td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-amber-600 font-medium">{staff.pendingTasks}</td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div className="flex items-center gap-3">
+                      <div className="w-[100px] bg-gray-200 rounded-full h-2 overflow-hidden">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${staff.progress}%` }}
+                          transition={{ duration: 1, ease: "easeOut" }}
+                          className={`h-full rounded-full ${staff.progress >= 70 ? 'bg-green-500' :
+                            staff.progress >= 40 ? 'bg-amber-500' : 'bg-red-500'
+                            }`}
+                        />
+                      </div>
+                      <span className="text-xs font-medium text-gray-600">{staff.progress}%</span>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    {staff.progress >= 80 ? (
+                      <span className="px-2.5 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 border border-green-200">
+                        Excellent
+                      </span>
+                    ) : staff.progress >= 60 ? (
+                      <span className="px-2.5 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 border border-blue-200">
+                        Good
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                        Needs Improvement
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   };
@@ -1260,7 +1312,7 @@ export default function AdminDashboard() {
 
         {/* Task Navigation Tabs - Restored to 3 tabs for both modes */}
         <div className="w-full overflow-hidden rounded-lg border border-gray-200 bg-white">
-          <div className="grid grid-cols-3">
+          <div className="grid grid-cols-2">
             <button
               className={`py-3 text-center font-medium transition-colors ${taskView === "recent"
                 ? "bg-blue-600 text-white"
@@ -1269,17 +1321,6 @@ export default function AdminDashboard() {
               onClick={() => setTaskView("recent")}
             >
               {dashboardType === "delegation" ? "Today Tasks" : "Recent Tasks"}
-            </button>
-            <button
-              className={`py-3 text-center font-medium transition-colors ${taskView === "upcoming"
-                ? "bg-blue-600 text-white"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                }`}
-              onClick={() => setTaskView("upcoming")}
-            >
-              {dashboardType === "delegation"
-                ? "Future Tasks"
-                : "Upcoming Tasks"}
             </button>
             <button
               className={`py-3 text-center font-medium transition-colors ${taskView === "overdue"
@@ -1444,11 +1485,14 @@ export default function AdminDashboard() {
                   </span>
                 </div>
               </div>
-              <div className="w-full h-2 bg-gray-200 rounded-full mt-2">
-                <div
-                  className="h-full bg-gradient-to-r from-green-500 to-amber-500 rounded-full"
-                  style={{ width: `${departmentData.completionRate}%` }}
-                ></div>
+              <div className="w-full h-2 bg-gray-200 rounded-full mt-2 overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${departmentData.completionRate}%` }}
+                  transition={{ duration: 1, ease: "easeOut" }}
+                  className="h-full bg-green-500 rounded-full"
+                  style={{ minWidth: departmentData.completionRate > 0 ? '2px' : '0' }}
+                />
               </div>
             </div>
           </div>

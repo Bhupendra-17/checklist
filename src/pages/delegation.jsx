@@ -182,7 +182,7 @@ function DelegationDataPage() {
       filteredData.forEach((item) => {
         if (userRole !== "admin" && item["col4"] !== username) return;
 
-        const status = item["col20"];
+        const status = item["col13"];
         if (status && counts.hasOwnProperty(status)) {
           counts[status]++;
         }
@@ -736,7 +736,7 @@ function DelegationDataPage() {
         }
 
         // ✅ NEW: Filter out "Done" tasks from regular view
-        const taskStatus = rowData["col20"]; // Column U (Status)
+        const taskStatus = rowData["col13"]; // Column U (Status)
         if (taskStatus && taskStatus.toString().trim().toLowerCase() === "done") {
           return; // Skip Done tasks from regular view
         }
@@ -1883,7 +1883,6 @@ function DelegationDataPage() {
                                         history["col5"] ||
                                         "/api/placeholder/32/32"
                                       }
-                                      alt="Attachment"
                                       className="h-8 w-8 object-cover rounded-md mr-2"
                                     />
                                     View
@@ -2227,10 +2226,10 @@ function DelegationDataPage() {
                               <td className="px-6 py-4 whitespace-nowrap">
                                 <span
                                   className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
-                                    account["col20"]
+                                    account["col13"]
                                   )}`}
                                 >
-                                  {account["col20"] || "—"}
+                                  {account["col13"] || "—"}
                                 </span>
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap">

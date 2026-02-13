@@ -2,7 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import PageTransition from "../components/PageTransition";
+import sbhLogo from "../assets/logo.png";
 
 const LoginPage = () => {
   const navigate = useNavigate();
@@ -10,9 +13,9 @@ const LoginPage = () => {
   const [isLoginLoading, setIsLoginLoading] = useState(false);
   const [visible, setVisible] = useState(false);
   const [masterData, setMasterData] = useState({
-    userCredentials: {}, // Object where keys are usernames and values are passwords
+    userCredentials: {},
     userRoles: {},
-    userEmails: {}, // Object where keys are usernames and values are roles
+    userEmails: {},
   });
   const [formData, setFormData] = useState({
     username: "",
@@ -22,14 +25,9 @@ const LoginPage = () => {
   const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [loggedInUsername, setLoggedInUsername] = useState("");
 
-  // Function to check if a role is any variation of "inactive"
   const isInactiveRole = (role) => {
     if (!role) return false;
-
-    // Convert to lowercase
     const normalizedRole = String(role).toLowerCase().trim();
-
-    // Check for different variations of "inactive" status
     return (
       normalizedRole === "inactive" ||
       normalizedRole === "in active" ||
@@ -38,7 +36,6 @@ const LoginPage = () => {
     );
   };
 
-  // Fetch master data on component mount
   useEffect(() => {
     const fetchMasterData = async () => {
       const SCRIPT_URL =
@@ -46,92 +43,48 @@ const LoginPage = () => {
 
       try {
         setIsDataLoading(true);
-
-        // Fetch data using Apps Script Web App to avoid CORS issues
         const response = await fetch(`${SCRIPT_URL}?action=fetch&sheet=master`);
         const data = await response.json();
 
-        // Create userCredentials and userRoles objects from the sheet data
         const userCredentials = {};
         const userRoles = {};
         const userEmails = {};
 
-        // Process the data rows (skip header row if it exists)
         if (data.table && data.table.rows) {
-          //console.log("Raw sheet data:", data.table.rows);
-
-          // Start from index 1 to skip header row (adjust if needed)
           for (let i = 1; i < data.table.rows.length; i++) {
             const row = data.table.rows[i];
-
-            // Extract data from columns C, D, E (indices 2, 3, 4)
             const username = row.c[2]
-              ? String(row.c[2].v || "")
-                .trim()
-                .toLowerCase()
+              ? String(row.c[2].v || "").trim().toLowerCase()
               : "";
             const password = row.c[3] ? String(row.c[3].v || "").trim() : "";
             const role = row.c[4] ? String(row.c[4].v || "").trim() : "user";
             const email = row.c[5] ? String(row.c[5].v || "").trim() : "";
 
-            //console.log(`Processing row ${i}: username=${username}, password=${password}, role=${role}`);
-
-            // Only process if we have both username and password
             if (username && password && password.trim() !== "") {
-              // Check if the role is any kind of inactive status
-              if (isInactiveRole(role)) {
-                //console.log(`Skipping inactive user: ${username} with role: ${role}`);
-                continue; // Skip this user
-              }
-
-              // Store normalized role for comparison
+              if (isInactiveRole(role)) continue;
               const normalizedRole = role.toLowerCase();
-
-              // Store in our maps
               userCredentials[username] = password;
               userRoles[username] = normalizedRole;
               userEmails[username] = email;
-
-              //console.log(`Added credential for: ${username}, Role: ${normalizedRole}`);
             }
           }
         }
 
         setMasterData({ userCredentials, userRoles, userEmails });
-        //console.log("Loaded credentials from master sheet:", Object.keys(userCredentials).length)
-        //console.log("Credentials map:", userCredentials)
-        //console.log("Roles map:", userRoles)
 
-        // Debug - check admin roles specifically
-        const adminUsers = Object.entries(userRoles)
-          .filter(([, role]) => role === "admin")
-          .map(([username]) => username);
-        //console.log("Admin users found:", adminUsers);
+        // Auto-login if credentials are stored and session is active
+        attemptAutoLogin({ userCredentials, userRoles, userEmails });
       } catch (error) {
         console.error("Error Fetching Master Data:", error);
-
-        // Fallback: Try the alternative method using your Apps Script
         try {
-          //console.log("Trying alternative method...");
-          const fallbackResponse = await fetch(SCRIPT_URL, {
-            method: "GET",
-          });
-
+          const fallbackResponse = await fetch(SCRIPT_URL, { method: "GET" });
           if (fallbackResponse.ok) {
-            //console.log("Apps Script is accessible, but getMasterData action needs to be implemented");
-            showToast(
-              "Unable to load user data. Please contact administrator.",
-              "error"
-            );
+            showToast("Unable to load user data. Contact admin.", "error");
           }
         } catch (fallbackError) {
-          console.error("Fallback also failed:", fallbackError);
+          console.error("Fallback failed:", fallbackError);
         }
-
-        showToast(
-          `Network error: ${error.message}. Please try again later.`,
-          "error"
-        );
+        showToast(`Network error: ${error.message}`, "error");
       } finally {
         setIsDataLoading(false);
       }
@@ -139,6 +92,75 @@ const LoginPage = () => {
 
     fetchMasterData();
   }, []);
+
+  // Auto-login function
+  const attemptAutoLogin = (masterDataObj) => {
+    // Check if there's an active browser session
+    const browserSessionActive = sessionStorage.getItem('browserSessionActive');
+
+    if (!browserSessionActive) {
+      // First time opening in this tab/window - mark session as active
+      sessionStorage.setItem('browserSessionActive', 'true');
+
+      // Check if user has saved credentials from a previous session
+      const savedUsername = localStorage.getItem('savedUsername');
+      const savedPassword = localStorage.getItem('savedPassword');
+
+      if (savedUsername && savedPassword) {
+        // Validate credentials against master data
+        const trimmedUsername = savedUsername.trim().toLowerCase();
+
+        if (trimmedUsername in masterDataObj.userCredentials) {
+          const correctPassword = masterDataObj.userCredentials[trimmedUsername];
+
+          if (correctPassword === savedPassword) {
+            const userRole = masterDataObj.userRoles[trimmedUsername];
+            const userEmail = masterDataObj.userEmails[trimmedUsername] || "";
+
+            // Set session storage
+            sessionStorage.setItem("username", trimmedUsername);
+            sessionStorage.setItem("email", userEmail);
+            setLoggedInUsername(trimmedUsername);
+
+            const isAdmin = userRole === "admin";
+            sessionStorage.setItem("role", isAdmin ? "admin" : "user");
+
+            if (isAdmin) {
+              sessionStorage.setItem("department", "all");
+              sessionStorage.setItem("isAdmin", "true");
+            } else {
+              sessionStorage.setItem("department", trimmedUsername);
+              sessionStorage.setItem("isAdmin", "false");
+            }
+
+            // Log attendance
+            logAttendance(trimmedUsername, userRole);
+
+            // Show success and redirect
+            setShowSuccessPopup(true);
+            setTimeout(() => {
+              navigate("/dashboard/admin");
+            }, 2000);
+          } else {
+            // Password mismatch - clear saved credentials
+            localStorage.removeItem('savedUsername');
+            localStorage.removeItem('savedPassword');
+          }
+        } else {
+          // Username not found - clear saved credentials
+          localStorage.removeItem('savedUsername');
+          localStorage.removeItem('savedPassword');
+        }
+      }
+    } else {
+      // Tab is already open in this session, check if user is logged in
+      const currentUser = sessionStorage.getItem('username');
+      if (currentUser) {
+        // User is already logged in, redirect to dashboard
+        navigate("/dashboard/admin");
+      }
+    }
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -148,74 +170,37 @@ const LoginPage = () => {
   const logAttendance = async (username, role) => {
     const SCRIPT_URL =
       "https://script.google.com/macros/s/AKfycbyMGhPOhRcWM_uww3bjRapm-h9kAp335oUwcL4O03bS96uO_JAoTYHnLbSzWvRKQ5AD/exec";
-    const SPREADSHEET_ID = "14Cg5EodCKJOX-q09_mifbwUimkcKrQ2Idnss_2JXDT0";
 
     try {
-      // Step 1: Fetch sheet data using Apps Script to find the user's row
       const response = await fetch(`${SCRIPT_URL}?action=fetch&sheet=Attendance%20Login`);
       const data = await response.json();
 
       let rowIndex = -1;
-      // Search for the username in Column B (index 1)
       if (data.table && data.table.rows) {
         for (let i = 0; i < data.table.rows.length; i++) {
           const row = data.table.rows[i];
-          const cellValue =
-            row.c && row.c[1]
-              ? String(row.c[1].v || "")
-                .trim()
-                .toLowerCase()
-              : "";
-
+          const cellValue = row.c && row.c[1] ? String(row.c[1].v || "").trim().toLowerCase() : "";
           if (cellValue === username.trim().toLowerCase()) {
-            // i is 0-based index from the rows array
-            // User reported it was writing 1 row too high, so we increment by 2
-            // i=0 (likely first data row after header) -> should be Row 2 in sheet
             rowIndex = i + 2;
             break;
           }
         }
       }
 
-      if (rowIndex === -1) {
-        console.warn(
-          "User not found in Attendance Login sheet for attendance logging"
-        );
-        return;
-      }
+      if (rowIndex === -1) return;
 
-      // Step 2: Update the specific row
       const now = new Date();
-      const day = now.getDate().toString().padStart(2, "0");
-      const month = (now.getMonth() + 1).toString().padStart(2, "0");
-      const year = now.getFullYear();
-      const hours = now.getHours().toString().padStart(2, "0");
-      const minutes = now.getMinutes().toString().padStart(2, "0");
-      const seconds = now.getSeconds().toString().padStart(2, "0");
-
-      const formattedTimestamp = `${day}/${month}/${year} ${hours}:${minutes}:${seconds}`;
+      const formattedTimestamp = `${now.getDate().toString().padStart(2, "0")}/${(now.getMonth() + 1).toString().padStart(2, "0")}/${now.getFullYear()} ${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}:${now.getSeconds().toString().padStart(2, "0")}`;
 
       const payload = new FormData();
       payload.append("sheetName", "Attendance Login");
       payload.append("action", "update");
       payload.append("rowIndex", rowIndex.toString());
+      payload.append("rowData", JSON.stringify(["", "", formattedTimestamp]));
 
-      // We send a flat array to update specific columns
-      // Index 0 -> Column A: "" (No change)
-      // Index 1 -> Column B: "" (No change)
-      // Index 2 -> Column C: Timestamp
-      const rowData = ["", "", formattedTimestamp];
-
-      payload.append("rowData", JSON.stringify(rowData));
-
-      // Fire and forget - don't await to avoid blocking UI
-      fetch(SCRIPT_URL, {
-        method: "POST",
-        mode: "no-cors",
-        body: payload,
-      }).catch((err) => console.error("Attendance logging failed", err));
+      fetch(SCRIPT_URL, { method: "POST", mode: "no-cors", body: payload }).catch(err => console.error(err));
     } catch (error) {
-      console.error("Error preparing attendance log:", error);
+      console.error("Error logging attendance:", error);
     }
   };
 
@@ -227,91 +212,46 @@ const LoginPage = () => {
       const trimmedUsername = formData.username.trim().toLowerCase();
       const trimmedPassword = formData.password.trim();
 
-      //console.log("Login Attempt Details:")
-      //console.log("Entered Username:", trimmedUsername)
-      //console.log("Entered Password:", trimmedPassword) // For debugging (remove in production)
-      //console.log("Available Credentials Count:", Object.keys(masterData.userCredentials).length)
-      //console.log("Current userCredentials:", masterData.userCredentials)
-      //console.log("Current userRoles:", masterData.userRoles)
-
-      // Check if the username exists in our credentials map
       if (trimmedUsername in masterData.userCredentials) {
         const correctPassword = masterData.userCredentials[trimmedUsername];
         const userRole = masterData.userRoles[trimmedUsername];
         const userEmail = masterData.userEmails[trimmedUsername] || "";
 
-        //console.log("Found user in credentials map")
-        //console.log("Expected Password:", correctPassword)
-        //console.log("Password Match:", correctPassword === trimmedPassword)
-        //console.log("User Role:", userRole)
-        //console.log("User Email:", userEmail)
-
-        // Check if password matches
         if (correctPassword === trimmedPassword) {
-          // Store user info in sessionStorage
+          // Save credentials to localStorage for auto-login
+          localStorage.setItem('savedUsername', trimmedUsername);
+          localStorage.setItem('savedPassword', trimmedPassword);
+
           sessionStorage.setItem("username", trimmedUsername);
           sessionStorage.setItem("email", userEmail);
-          setLoggedInUsername(trimmedUsername); // Set the username for the popup
+          sessionStorage.setItem('browserSessionActive', 'true');
+          setLoggedInUsername(trimmedUsername);
 
-          // Check if user is admin - explicitly compare with the string "admin"
           const isAdmin = userRole === "admin";
-          //console.log(`User ${trimmedUsername} is admin: ${isAdmin}`);
-
-          // Set role based on the fetched role
           sessionStorage.setItem("role", isAdmin ? "admin" : "user");
 
-          // For admin users, we don't want to restrict by department
           if (isAdmin) {
-            sessionStorage.setItem("department", "all"); // Admin sees all departments
-            sessionStorage.setItem("isAdmin", "true"); // Additional flag to ensure admin permissions
-            //console.log("ADMIN LOGIN - Setting full access permissions");
+            sessionStorage.setItem("department", "all");
+            sessionStorage.setItem("isAdmin", "true");
           } else {
             sessionStorage.setItem("department", trimmedUsername);
             sessionStorage.setItem("isAdmin", "false");
-            //console.log("USER LOGIN - Setting restricted access");
           }
 
-          // Log attendance to Google Sheet
           logAttendance(trimmedUsername, userRole);
-
-          // Show success popup
           setShowSuccessPopup(true);
 
-          // After 2 seconds, navigate to dashboard
           setTimeout(() => {
             navigate("/dashboard/admin");
           }, 2000);
 
-          showToast(
-            `Login successful. Welcome, ${trimmedUsername}!`,
-            "success"
-          );
+          showToast(`Welcome, ${trimmedUsername}!`, "success");
           return;
-        } else {
-          showToast(
-            "Username or password is incorrect. Please try again.",
-            "error"
-          );
         }
-      } else {
-        showToast(
-          "Username or password is incorrect. Please try again.",
-          "error"
-        );
       }
-
-      // If we got here, login failed
-      console.error("Login Failed", {
-        usernameExists: trimmedUsername in masterData.userCredentials,
-        passwordMatch:
-          trimmedUsername in masterData.userCredentials
-            ? "Password did not match"
-            : "Username not found",
-        userRole: masterData.userRoles[trimmedUsername] || "No role",
-      });
+      showToast("Invalid credentials", "error");
     } catch (error) {
-      console.error("Login Error:", error);
-      showToast(`Login failed: ${error.message}. Please try again.`, "error");
+      showToast(`Login failed: ${error.message}`, "error");
     } finally {
       setIsLoginLoading(false);
     }
@@ -319,163 +259,263 @@ const LoginPage = () => {
 
   const showToast = (message, type) => {
     setToast({ show: true, message, type });
-    setTimeout(() => {
-      setToast({ show: false, message: "", type: "" });
-    }, 5000); // Toast duration
+    setTimeout(() => setToast({ show: false, message: "", type: "" }), 5000);
   };
 
-  const togglePasswordVisibility = () => {
-    setVisible(!visible);
+  // Animation variants for staggered entrance
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    visible: {
+      opacity: 1,
+      transition: {
+        staggerChildren: 0.1,
+        delayChildren: 0.2
+      }
+    }
   };
+
+  const itemVariants = {
+    hidden: { y: 20, opacity: 0 },
+    visible: {
+      y: 0,
+      opacity: 1,
+      transition: { type: "spring", stiffness: 300, damping: 24 }
+    }
+  };
+
+  // Typewriter animation variants
+  const sentenceVariants = {
+    hidden: { opacity: 1 },
+    visible: {
+      opacity: 1,
+      transition: {
+        delay: 0.5,
+        staggerChildren: 0.05,
+      },
+    },
+  };
+
+  const letterVariants = {
+    hidden: { opacity: 0, y: 10 },
+    visible: {
+      opacity: 1,
+      y: 0,
+    },
+  };
+
+  const welcomeText = "Welcome to Passary Refractories";
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-blue-50 to-purple-50 p-4">
-      <div className="w-full max-w-md shadow-lg border border-blue-200 rounded-lg bg-white">
-        <div className="space-y-1 p-4 bg-gradient-to-r from-blue-100 to-purple-100 rounded-t-lg">
-          <div className="flex items-center justify-center mb-2">
-            <i className="fas fa-clipboard-list h-8 w-8 text-blue-600 mr-2"></i>
-            <h2 className="text-2xl font-bold text-blue-700">
-              Checklist & Delegation
-            </h2>
+    <PageTransition>
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 overflow-hidden relative font-sans selection:bg-purple-500/30">
+        {/* Advanced Animated Background - Light Theme */}
+        <div className="absolute inset-0 z-0 overflow-hidden">
+          <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-purple-200/40 rounded-full blur-[120px] mix-blend-multiply animate-float opacity-70"></div>
+          <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[600px] bg-blue-200/40 rounded-full blur-[120px] mix-blend-multiply animate-float opacity-70" style={{ animationDelay: "3s" }}></div>
+          <div className="absolute top-[20%] right-[10%] w-[300px] h-[300px] bg-pink-200/40 rounded-full blur-[100px] mix-blend-multiply animate-float opacity-60" style={{ animationDelay: "5s" }}></div>
+        </div>
+
+        <motion.div
+          initial="hidden"
+          animate="visible"
+          variants={containerVariants}
+          className="w-full max-w-[420px] z-10 p-4"
+        >
+          <div className="relative overflow-hidden rounded-[2rem] bg-white/80 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+
+            {/* Top Decoration Line */}
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-purple-500 to-transparent opacity-50"></div>
+
+            <div className="p-8 md:p-10">
+              <div className="text-center space-y-6 mb-8">
+                <motion.div variants={itemVariants} className="flex justify-center">
+                  <div className="relative group">
+                    <div className="absolute inset-0 bg-gradient-to-tr from-purple-500 to-blue-500 rounded-2xl blur-lg opacity-20 group-hover:opacity-40 transition-opacity duration-500"></div>
+                    <div className="relative bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+                      <img src={sbhLogo} alt="Logo" className="w-16 h-16 object-contain" />
+                    </div>
+                  </div>
+                </motion.div>
+
+                <motion.div variants={itemVariants} className="space-y-2">
+                  <motion.h2
+                    className="text-2xl font-bold tracking-tight text-slate-900 flex justify-center flex-wrap gap-[1px]"
+                    variants={sentenceVariants}
+                    initial="hidden"
+                    animate="visible"
+                  >
+                    {welcomeText.split("").map((char, index) => (
+                      <motion.span key={`${char}-${index}`} variants={letterVariants}>
+                        {char === " " ? "\u00A0" : char}
+                      </motion.span>
+                    ))}
+                  </motion.h2>
+                  <p className="text-sm text-slate-500">
+                    Sign in to access your admin dashboard
+                  </p>
+                </motion.div>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-5">
+                <motion.div variants={itemVariants} className="space-y-1.5">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 ml-1">
+                    Username
+                  </label>
+                  <input
+                    name="username"
+                    type="text"
+                    placeholder="Enter your username"
+                    required
+                    value={formData.username}
+                    onChange={handleChange}
+                    className="w-full rounded-xl border-slate-200 bg-white px-4 py-3.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition-all focus:border-purple-500 focus:bg-white focus:ring-4 focus:ring-purple-500/10 active:scale-[0.99]"
+                  />
+                </motion.div>
+
+                <motion.div variants={itemVariants} className="space-y-1.5">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 ml-1">
+                    Password
+                  </label>
+                  <div className="relative group">
+                    <input
+                      name="password"
+                      type={visible ? "text" : "password"}
+                      placeholder="Enter your password"
+                      required
+                      value={formData.password}
+                      onChange={handleChange}
+                      className="w-full rounded-xl border-slate-200 bg-white px-4 py-3.5 pr-12 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition-all focus:border-purple-500 focus:bg-white focus:ring-4 focus:ring-purple-500/10 active:scale-[0.99]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setVisible(!visible)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-purple-600 transition-colors rounded-lg hover:bg-slate-100"
+                    >
+                      {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </motion.div>
+
+                <motion.div variants={itemVariants} className="pt-2">
+                  <button
+                    type="submit"
+                    disabled={isLoginLoading || isDataLoading}
+                    className="relative w-full overflow-hidden rounded-xl bg-slate-900 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-slate-900/10 transition-all hover:bg-slate-800 hover:shadow-xl hover:shadow-slate-900/20 active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
+                  >
+                    <div className="relative z-10 flex items-center justify-center gap-2">
+                      {isLoginLoading || isDataLoading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : null}
+                      <span>
+                        {isLoginLoading
+                          ? "Signing in..."
+                          : isDataLoading
+                            ? "Loading System..."
+                            : "Sign In"}
+                      </span>
+                    </div>
+                  </button>
+                </motion.div>
+              </form>
+
+              <motion.div variants={itemVariants} className="mt-8 pt-6 border-t border-slate-100 text-center">
+                <div className="flex items-center justify-center gap-2 text-xs text-slate-500 font-medium">
+                  <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
+                  <span>Secure System Access</span>
+                </div>
+                <p className="mt-2 text-[10px] text-slate-400 uppercase tracking-widest">
+                  Powered by Botivate
+                </p>
+              </motion.div>
+            </div>
           </div>
-          <p className="text-center text-blue-600">
-            Login to access your tasks and delegations
+        </motion.div>
+
+        {/* Footer */}
+        <div className="fixed bottom-6 text-center w-full z-10">
+          <p className="text-xs text-slate-500 font-medium">
+            © {new Date().getFullYear()} • All Rights Reserved
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
-          <div className="space-y-2">
-            <label
-              htmlFor="username"
-              className="flex items-center text-blue-700"
+        {/* Toast */}
+        <AnimatePresence>
+          {toast.show && (
+            <motion.div
+              initial={{ opacity: 0, y: 50, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20, scale: 0.9 }}
+              transition={{ type: "spring", stiffness: 400, damping: 30 }}
+              className={`fixed bottom-6 right-6 px-6 py-4 rounded-xl shadow-2xl border z-50 flex items-center gap-3 ${toast.type === "success"
+                ? "bg-white/95 border-emerald-100 text-emerald-800 shadow-emerald-500/10"
+                : "bg-white/95 border-red-100 text-red-800 shadow-red-500/10"
+                }`}
             >
-              <i className="fas fa-user h-4 w-4 mr-2"></i>
-              Username
-            </label>
-            <input
-              id="username"
-              name="username"
-              type="text"
-              placeholder="Enter your username"
-              required
-              value={formData.username}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+              <div className={`flex h-8 w-8 items-center justify-center rounded-full ${toast.type === "success" ? "bg-emerald-100" : "bg-red-100"}`}>
+                {toast.type === "success" ? (
+                  <svg className="h-4 w-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" /></svg>
+                ) : (
+                  <svg className="h-4 w-4 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
+                )}
+              </div>
+              <div className="flex flex-col">
+                <span className={`font-bold text-sm ${toast.type === "success" ? "text-emerald-900" : "text-red-900"}`}>
+                  {toast.type === "success" ? "Success" : "Error"}
+                </span>
+                <span className="text-xs font-medium opacity-90">{toast.message}</span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-          <div className="space-y-2">
-            <label
-              htmlFor="password"
-              className="flex items-center text-blue-700"
+        {/* Success Modal */}
+        <AnimatePresence>
+          {showSuccessPopup && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 flex items-center justify-center z-50 bg-slate-900/60 backdrop-blur-sm"
             >
-              <i className="fas fa-key h-4 w-4 mr-2"></i>
-              Password
-            </label>
-            <div className="relative">
-              <input
-                id="password"
-                name="password"
-                type={visible ? "text" : "password"}
-                placeholder="Enter your password"
-                required
-                value={formData.password}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 pr-10"
-              />
-              <button
-                type="button"
-                onClick={togglePasswordVisibility}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-600 hover:text-blue-700"
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0, y: 20 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.9, opacity: 0, y: 20 }}
+                transition={{ type: "spring", stiffness: 350, damping: 25 }}
+                className="bg-white rounded-[2rem] p-8 max-w-sm w-full shadow-2xl text-center border border-white/50 m-4 relative overflow-hidden"
               >
-                {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          </div>
+                <div className="absolute inset-0 bg-gradient-to-b from-purple-50/50 to-transparent pointer-events-none"></div>
 
-          <div className="bg-gradient-to-r from-blue-50 to-purple-50 p-4 -mx-4 -mb-4 mt-4 rounded-b-lg">
-            <button
-              type="submit"
-              className="w-full gradient-bg py-3 px-4 text-white rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
-              disabled={isLoginLoading || isDataLoading}
-            >
-              {isLoginLoading
-                ? "Logging in..."
-                : isDataLoading
-                  ? "Loading..."
-                  : "Login"}
-            </button>
-          </div>
-        </form>
-        <div className="fixed left-0 right-0 bottom-0 py-1 px-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-center text-sm shadow-md z-10">
-          <a
-            href="https://www.botivate.in/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:underline"
-          >
-            Powered by-<span className="font-semibold">Botivate</span>
-          </a>
-        </div>
-      </div>
-
-      {/* Toast Notification */}
-      {toast.show && (
-        <div
-          className={`fixed bottom-4 right-4 px-4 py-3 rounded-lg shadow-lg transition-all duration-300 ${toast.type === "success"
-            ? "bg-green-100 text-green-800 border-l-4 border-green-500"
-            : "bg-red-100 text-red-800 border-l-4 border-red-500"
-            }`}
-        >
-          {toast.message}
-        </div>
-      )}
-
-      {/* Success Popup Modal */}
-      {showSuccessPopup && (
-        <div className="fixed inset-0 flex items-center justify-center z-50 bg-black bg-opacity-50">
-          <div className="bg-white rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl transform transition-all duration-300 scale-100 opacity-100">
-            <div className="text-center">
-              <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-green-100">
-                <svg
-                  className="h-6 w-6 text-green-600"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
+                <motion.div
+                  initial={{ scale: 0, rotate: -45 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ type: "spring", stiffness: 300, damping: 20, delay: 0.1 }}
+                  className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 dark:bg-emerald-900/20 mb-6 relative"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-              </div>
-              <h3 className="mt-3 text-lg font-medium text-gray-900">
-                Login Successful!
-              </h3>
-              <div className="mt-2 px-4 py-3">
-                <p className="text-xl text-gray-600">
-                  Welcome{" "}
-                  <span className="font-semibold text-blue-600">
-                    {loggedInUsername}
-                  </span>
-                  , you have successfully logged in.
+                  <div className="absolute inset-0 rounded-full border border-emerald-100 dark:border-emerald-800 animate-ping opacity-20"></div>
+                  <svg className="h-10 w-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
+                  </svg>
+                </motion.div>
+
+                <h3 className="text-2xl font-bold text-slate-900 mb-2 relative z-10">
+                  Welcome Back!
+                </h3>
+                <p className="text-slate-500 mb-8 relative z-10">
+                  Successfully logged in as <br />
+                  <span className="font-bold text-purple-600 text-lg">{loggedInUsername}</span>
                 </p>
-              </div>
-              <div className="mt-4">
-                <div className="flex justify-center">
-                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+
+                <div className="flex justify-center items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-400 relative z-10">
+                  <div className="h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
+                  Redirecting...
                 </div>
-                <p className="text-xs text-gray-500 mt-2">
-                  Redirecting to dashboard...
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </PageTransition>
   );
 };
 
