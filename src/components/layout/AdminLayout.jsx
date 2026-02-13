@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { CheckSquare, ClipboardList, Database, ChevronDown, ChevronRight, Zap, Video, Calendar, KeyRound, LogOut, Menu, Sun, Moon } from 'lucide-react'
+import { CheckSquare, ClipboardList, Database, ChevronDown, ChevronRight, Zap, Video, Calendar, KeyRound, LogOut, Menu } from 'lucide-react'
 import { motion, AnimatePresence } from "framer-motion"
 import sbhLogo from '../../assets/logo.png'
 
-export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
+export default function AdminLayout({ children }) {
   const location = useLocation()
   const navigate = useNavigate()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -250,15 +250,6 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
             </div>
           </div>
           <div className="flex items-center gap-1">
-            {toggleDarkMode && (
-              <button
-                onClick={toggleDarkMode}
-                className="p-2 text-slate-400 hover:text-purple-600 hover:bg-white rounded-full transition-colors"
-                title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              >
-                {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
-            )}
             <button
               onClick={handleLogout}
               className="p-2 text-slate-400 hover:text-red-500 hover:bg-white rounded-full transition-colors"
@@ -273,7 +264,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
   )
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-slate-900">
+    <div className="flex h-screen overflow-hidden bg-slate-50">
       {/* Background Decoration */}
       <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-purple-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
@@ -286,11 +277,11 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
       </aside>
 
       {/* Mobile Menu Button */}
-      <div className="md:hidden fixed top-0 left-0 right-0 z-40 flex items-center justify-between p-4 glass bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
+      <div className="md:hidden fixed top-0 left-0 right-0 z-40 flex items-center justify-between p-4 glass bg-white/90 backdrop-blur-md border-b border-gray-200">
         <div className="flex items-center gap-3">
           <button
             onClick={() => setIsMobileMenuOpen(true)}
-            className="p-2 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
+            className="p-2 rounded-lg text-gray-700 hover:bg-gray-100"
           >
             <Menu className="h-6 w-6" />
           </button>
@@ -336,8 +327,8 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
       <div className="flex flex-1 flex-col overflow-hidden relative z-10">
         <header className="hidden md:flex h-20 items-center justify-between px-8 bg-white/50 backdrop-blur-sm border-b border-purple-100/20">
           <div className="flex flex-col justify-center">
-            <h1 className="text-2xl font-bold text-gray-800 dark:text-white flex items-center gap-2">
-              <span className="text-purple-600 dark:text-purple-400">
+            <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
+              <span className="text-purple-600">
                 {(() => {
                   const hour = new Date().getHours()
                   if (hour < 12) return "Good Morning"
@@ -345,7 +336,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
                   return "Good Evening"
                 })()}
               </span>
-              <span className="text-gray-700 dark:text-gray-200">
+              <span className="text-gray-700">
                 {username ? `, ${username}!` : "!"}
               </span>
               <motion.span
@@ -356,7 +347,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
                 👋
               </motion.span>
             </h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 font-medium">
+            <p className="text-sm text-gray-500 font-medium">
               Welcome back to your dashboard
             </p>
           </div>
@@ -370,7 +361,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
         <main className="flex-1 overflow-y-auto p-4 md:p-8 pt-20 md:pt-4 scroll-smooth">
           {children}
 
-          <footer className="mt-12 py-6 text-center text-sm text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-800">
+          <footer className="mt-12 py-6 text-center text-sm text-gray-500 border-t border-gray-200">
             <p>© {new Date().getFullYear()} All Rights Reserved.</p>
             <p className="mt-1">
               Powered by <a href="https://www.botivate.in/" target="_blank" rel="noopener noreferrer" className="font-semibold text-purple-600 hover:text-purple-700">Botivate</a>
